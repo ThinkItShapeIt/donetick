@@ -99,12 +99,37 @@ func scheduleNextDueDate(ctx context.Context, chore *chModel.Chore, completedDat
 				loc = time.UTC
 			}
 
+			// Parse the time in the chore's timezone
+			t, err := time.Parse(time.RFC3339, chore.FrequencyMetadataV2.Time)
+			if err != nil {
+				log := logging.FromContext(ctx)
+				log.Error("error parsing time in frequency metadata for days_of_the_week", "error", err, "chore_id", chore.ID)
+				// fallback to using baseDate's time
+				t = baseDate
+			}
+			
+			// Get the time in the target timezone
+			tInTimezone := t.In(loc)
+			
 			// Convert baseDate to the target timezone for weekday calculations
 			baseDateInTimezone := baseDate.In(loc)
 			
 			// Find the next valid day of the week in the target timezone
 			for i := 1; i <= 7; i++ {
 				nextDueDateInTimezone := baseDateInTimezone.AddDate(0, 0, i)
+				
+				// Set the time from the frequency metadata
+				nextDueDateInTimezone = time.Date(
+					nextDueDateInTimezone.Year(),
+					nextDueDateInTimezone.Month(),
+					nextDueDateInTimezone.Day(),
+					tInTimezone.Hour(),
+					tInTimezone.Minute(),
+					tInTimezone.Second(),
+					0,
+					loc,
+				)
+
 				nextDay := strings.ToLower(nextDueDateInTimezone.Weekday().String())
 				for _, day := range chore.FrequencyMetadataV2.Days {
 					if strings.ToLower(*day) == nextDay {
